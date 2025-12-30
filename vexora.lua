@@ -5,7 +5,10 @@ local assistRadius = 140
 local enemyR = 14
 local bulletSpeed = 420
 local assistEnabled = true
-local button = { x = 20, y = 20, w = 180, h = 36 }
+local button = { x = 20, y = 20, w = 220, h = 54 }
+local pointer = { x = 0, y = 0, active = false }
+local primaryTouchId = nil
+local shootCandidate = false
 
 local function dist(ax, ay, bx, by)
   local dx, dy = ax - bx, ay - by
@@ -57,8 +60,6 @@ function love.update(dt)
 end
 
 function love.draw()
-  local mx, my = love.mouse.getPosition()
-
   love.graphics.setColor(0.2, 0.6, 1.0)
   love.graphics.circle("fill", player.x, player.y, player.r)
 
@@ -73,12 +74,12 @@ function love.draw()
     end
   end
 
-  if assistEnabled then
-    local target = nearestTarget(mx, my, assistRadius)
+  if assistEnabled and pointer.active then
+    local target = nearestTarget(pointer.x, pointer.y, assistRadius)
     love.graphics.setColor(0.1, 1.0, 0.4, 0.2)
-    love.graphics.circle("fill", mx, my, assistRadius)
+    love.graphics.circle("fill", pointer.x, pointer.y, assistRadius)
     love.graphics.setColor(0.1, 1.0, 0.4)
-    love.graphics.circle("line", mx, my, assistRadius)
+    love.graphics.circle("line", pointer.x, pointer.y, assistRadius)
     if target then
       love.graphics.setColor(1.0, 0.9, 0.1)
       love.graphics.circle("line", target.x, target.y, enemyR + 4)
@@ -91,10 +92,48 @@ function love.draw()
   end
 
   love.graphics.setColor(assistEnabled and 0.1 or 0.5, assistEnabled and 1.0 or 0.5, 0.4)
-  love.graphics.rectangle("fill", button.x, button.y, button.w, button.h, 6, 6)
+  love.graphics.rectangle("fill", button.x, button.y, button.w, button.h, 8, 8)
   love.graphics.setColor(0, 0, 0)
   local label = assistEnabled and "Aim Assist: ON" or "Aim Assist: OFF"
-  love.graphics.print(label, button.x + 10, button.y + 10)
+  love.graphics.print(label, button.x + 12, button.y + 16)
+end
+
+function love.touchpressed(id, x, y)
+  pointer.active = true
+  pointer.x, pointer.y = x, y
+  if x >= button.x and x <= button.x + button.w and y >= button.y and y <= button.y + button.h then
+    assistEnabled = not assistEnabled
+    shootCandidate = false
+    primaryTouchId = nil
+    return
+  end
+  primaryTouchId = id
+  shootCandidate = true
+end
+
+function love.touchmoved(id, x, y)
+  if id == primaryTouchId then
+    pointer.x, pointer.y = x, y
+  end
+end
+
+function love.touchreleased(id, x, y)
+  if id == primaryTouchId and shootCandidate then
+    local tx, ty = x, y
+    if assistEnabled then
+      local target = nearestTarget(x, y, assistRadius)
+      if target then
+        tx, ty = target.x, target.y
+      end
+    end
+    local dx, dy = normalize(tx - player.x, ty - player.y)
+    table.insert(bullets, { x = player.x, y = player.y, vx = dx * bulletSpeed, vy = dy * bulletSpeed })
+  end
+  if id == primaryTouchId then
+    primaryTouchId = nil
+    shootCandidate = false
+    pointer.active = false
+  end
 end
 
 function love.mousepressed(x, y, buttonMouse)
